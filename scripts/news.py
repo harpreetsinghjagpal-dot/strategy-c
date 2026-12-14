@@ -1,7 +1,7 @@
 """Fetch recent headlines for every stock in docs/scan.json and translate them to Punjabi -> docs/news.json
 
 Headlines come from Google News RSS. Translation uses deep-translator (Google Translate, free).
-If an ANTHROPIC_API_KEY secret is set, Claude also writes a short Punjabi gist per stock.
+If an ANTHROPIC_API_KEY secret is set, Claude also researches each new signal and high alert and gives a % estimate.
 """
 import json, os, re, sys, time, html, urllib.parse, urllib.request
 import xml.etree.ElementTree as ET
@@ -67,10 +67,14 @@ def headlines(ticker, company):
 news = {}
 old_stocks = old.get('stocks', {})
 limited = 0
+T0 = time.time()
+BUDGET = 600  # seconds for fetching headlines; after that, keep yesterday's news
 for tk, co in stocks.items():  # fresh signals first, then alerts
     got = None
-    for wait in (0, 20, 60):
+    for wait in ((0, 20, 60) if time.time() - T0 < BUDGET else ()):
         if wait:
+            if time.time() - T0 + wait > BUDGET:
+                break
             time.sleep(wait)
         try:
             got = headlines(tk, co)
@@ -83,7 +87,8 @@ for tk, co in stocks.items():  # fresh signals first, then alerts
         limited += 1
         got = old_stocks.get(tk, {}).get('items', [])  # keep yesterday's news rather than nothing
     news[tk] = {'items': got}
-    time.sleep(2.0)
+    if time.time() - T0 < BUDGET:
+        time.sleep(2.0)
 print('news rate-limited for', limited, 'stocks')
 
 # ---- translate titles to Punjabi (batched, cached, slow and polite) ----
