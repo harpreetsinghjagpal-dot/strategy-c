@@ -1,0 +1,48 @@
+name: Daily scan
+
+on:
+  schedule:
+    - cron: '30 1 * * 2-6'   # 6:30 PM Edmonton (MST), Mon-Fri
+    - cron: '30 4 * * 2-6'   # 9:30 PM Edmonton, in case the price data was late
+    - cron: '30 13 * * 2-6'  # 6:30 AM Edmonton, last catch-up before the open
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: scan
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install
+        run: pip install duckdb pandas pyarrow deep-translator anthropic
+
+      - name: Scan
+        run: python scripts/scan.py docs/scan.json
+
+      - name: News in Punjabi
+        continue-on-error: true
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python scripts/news.py docs/scan.json docs/news.json
+
+      - name: Save results
+        run: |
+          git config user.name "strategy-c-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/scan.json docs/news.json
+          git diff --cached --quiet && exit 0
+          git commit -m "scan $(date -u +%F)"
+          git pull --rebase
+          git push
