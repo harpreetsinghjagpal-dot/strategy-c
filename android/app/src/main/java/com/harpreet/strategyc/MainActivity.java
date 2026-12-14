@@ -8,6 +8,7 @@ import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
@@ -15,6 +16,16 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout;
+
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 public class MainActivity extends Activity {
     private WebView web;
@@ -67,6 +78,7 @@ public class MainActivity extends Activity {
         swipe.setOnChildScrollUpCallback((parent, child) -> web.getScrollY() > 0);
         swipe.setOnRefreshListener(() -> web.loadUrl(BuildConfig.APP_URL));
 
+        web.addJavascriptInterface(new LiveBridge(), "SCNative");
         web.loadUrl(BuildConfig.APP_URL);
 
         if (Build.VERSION.SDK_INT >= 33
@@ -74,6 +86,39 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
         }
         AlertWorker.schedule(this);
+    }
+
+    /** Live quotes for the page: fetches only Yahoo Finance chart data for a plain ticker symbol. */
+    private final ExecutorService pool = Executors.newFixedThreadPool(4);
+
+    private class LiveBridge {
+        @JavascriptInterface
+        public void quote(String ticker) {
+            if (ticker == null || !ticker.matches("[A-Z][A-Z.\\-]{0,9}")) return;
+            final String tk = ticker;
+            pool.execute(() -> {
+                try {
+                    HttpURLConnection c = (HttpURLConnection) new URL(
+                            "https://query1.finance.yahoo.com/v8/finance/chart/" + tk + "?range=1d&interval=1d").openConnection();
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(15000);
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0");
+                    StringBuilder sb = new StringBuilder();
+                    try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = r.readLine()) != null) sb.append(line);
+                    } finally {
+                        c.disconnect();
+                    }
+                    JSONObject meta = new JSONObject(sb.toString()).getJSONObject("chart")
+                            .getJSONArray("result").getJSONObject(0).getJSONObject("meta");
+                    double price = meta.getDouble("regularMarketPrice");
+                    double prev = meta.optDouble("chartPreviousClose", meta.optDouble("previousClose", 0));
+                    final String js = "window.scLive&&window.scLive(" + JSONObject.quote(tk) + "," + price + "," + prev + ")";
+                    runOnUiThread(() -> web.evaluateJavascript(js, null));
+                } catch (Exception ignored) { }
+            });
+        }
     }
 
     @Override

@@ -132,26 +132,63 @@ for v in news.values():
     for it in v['items']:
         it['pa'] = cache.get(it['en'], '')
 
-# ---- optional: Claude writes a short Punjabi gist per stock ----
+# ---- AI analysis: Claude reads the news, the company's situation and the price data, and estimates the chance ----
 key = os.environ.get('ANTHROPIC_API_KEY')
 if key:
     try:
         import anthropic
         client = anthropic.Anthropic(api_key=key)
-        for tk, v in news.items():
-            if not v['items']:
+        model = os.environ.get('AI_MODEL', 'claude-sonnet-5-5')
+        searches = int(os.environ.get('AI_WEB_SEARCHES', '3'))
+        today = scan['date']
+        targets = [(r, 'signal') for r in scan['rows'] if r.get('f')]
+        targets += [(a, 'alert') for a in scan['alerts'] if a.get('need', -9) > -1]
+        old_ai = {tk: v.get('ai') for tk, v in old_stocks.items() if v.get('ai')}
+        for r, kind in targets:
+            tk = r['t']
+            prev = old_ai.get(tk)
+            if prev and prev.get('date') == today:      # already analysed for this scan date
+                news.setdefault(tk, {'items': []})['ai'] = prev
                 continue
-            heads = '\n'.join(f"- {it['en']} ({it['src']}, {it['at'][:10]})" for it in v['items'])
-            msg = client.messages.create(
-                model=os.environ.get('NEWS_MODEL', 'claude-haiku-5-5'), max_tokens=300,
-                messages=[{'role': 'user', 'content':
-                           f'Stock {tk} ({stocks[tk]}). Recent headlines:\n{heads}\n\n'
-                           'In Punjabi (Gurmukhi script), write 2 short plain sentences on what the news says about '
-                           'this company and why the stock may have moved. Use only these headlines; if they say '
-                           'nothing about a price move, say so. No advice. Output only the sentences.'}])
-            v['gist'] = msg.content[0].text.strip()
+            heads = '\n'.join(f"- {it['en']} ({it['src']}, {it['at'][:10]})" for it in news.get(tk, {}).get('items', [])) or '- (none found)'
+            facts = (f"Ticker {tk}, {r['c']}, sector {r.get('s', '')}. Last close ${r['p']} on {today}. "
+                     f"5-day change {r['d']}%. ")
+            if kind == 'signal':
+                facts += (f"TODAY IT IS A NEW 'Strategy C' SIGNAL. Trade if taken: buy at next open, target +5% "
+                          f"(about ${r['g']}), no stop loss, exit after 60 trading days. ")
+            else:
+                facts += (f"It is NOT a signal yet: a close at or below ${r['trig']} within {r['days']} trading day(s) "
+                          f"would make it one. It is {r['room']}% above its 200-day average. ")
+            facts += (f"History since 2008: this stock had {r['pn']} such signals and {r['ph']} reached +5% within "
+                      f"60 trading days; all stocks with a similar drop reached it {r['pb']}% of the time; "
+                      f"blended base rate {r['pr']}%.")
+            prompt = (
+                f"{facts}\n\nRecent headlines:\n{heads}\n\n"
+                "Research this company now with web search: why it fell, recent earnings and guidance, analyst moves, "
+                "lawsuits, sector or macro news, anything that changes whether the drop is temporary. Then estimate the "
+                "probability that, if bought at the next open, the stock closes at least 5% above that price at some "
+                "point within the next 60 trading days. Start from the historical base rate and move it up or down "
+                "only for concrete reasons you found. Be calibrated: never 0 or 100.\n"
+                "Reply with ONLY one JSON object, no other text: "
+                '{"pct": <integer 1-99>, "en": "<2-3 short sentences in plain English: main reasons and the biggest risk>", '
+                '"pa": "<the same in simple Punjabi, Gurmukhi script>"}')
+            kw = dict(model=model, max_tokens=1500, messages=[{'role': 'user', 'content': prompt}])
+            if searches > 0:
+                kw['tools'] = [{'type': 'web_search_20250305', 'name': 'web_search', 'max_uses': searches}]
+            try:
+                msg = client.messages.create(**kw)
+                text = ''.join(b.text for b in msg.content if getattr(b, 'type', '') == 'text')
+                m = re.findall(r'\{[^{}]*"pct"[^{}]*\}', text, re.S)
+                ai = json.loads(m[-1])
+                pct = max(1, min(99, int(ai['pct'])))
+                news.setdefault(tk, {'items': []})['ai'] = {'pct': pct, 'en': str(ai.get('en', ''))[:600],
+                                                            'pa': str(ai.get('pa', ''))[:900], 'date': today}
+                print('ai', tk, pct)
+            except Exception as e:
+                print('ai failed', tk, str(e)[:120])
+            time.sleep(1)
     except Exception as e:
-        print('claude gist failed', e)
+        print('ai analysis unavailable', e)
 
 json.dump({'date': scan['date'], 'made': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%MZ'), 'stocks': news},
           open(OUT, 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
