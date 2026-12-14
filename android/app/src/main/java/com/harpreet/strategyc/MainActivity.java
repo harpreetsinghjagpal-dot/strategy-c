@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
         swipe.setOnRefreshListener(() -> web.loadUrl(BuildConfig.APP_URL));
 
         web.addJavascriptInterface(new LiveBridge(), "SCNative");
+        web.addJavascriptInterface(new TranslateBridge(), "SCTranslate");
         web.loadUrl(BuildConfig.APP_URL);
 
         if (Build.VERSION.SDK_INT >= 33
@@ -115,6 +116,37 @@ public class MainActivity extends Activity {
                     double price = meta.getDouble("regularMarketPrice");
                     double prev = meta.optDouble("chartPreviousClose", meta.optDouble("previousClose", 0));
                     final String js = "window.scLive&&window.scLive(" + JSONObject.quote(tk) + "," + price + "," + prev + ")";
+                    runOnUiThread(() -> web.evaluateJavascript(js, null));
+                } catch (Exception ignored) { }
+            });
+        }
+    }
+
+    /** Punjabi translation of news headlines, done from the phone (Google's free endpoint blocks cloud servers). */
+    private class TranslateBridge {
+        @JavascriptInterface
+        public void translate(String id, String text) {
+            if (id == null || !id.matches("[a-z0-9_]{1,40}") || text == null || text.length() > 3000) return;
+            final String rid = id, src = text;
+            pool.execute(() -> {
+                try {
+                    String u = "https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=pa&dt=t&q="
+                            + java.net.URLEncoder.encode(src, "UTF-8");
+                    HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(15000);
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0");
+                    StringBuilder sb = new StringBuilder();
+                    try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                        String line;
+                        while ((line = r.readLine()) != null) sb.append(line);
+                    } finally {
+                        c.disconnect();
+                    }
+                    org.json.JSONArray segs = new org.json.JSONArray(sb.toString()).getJSONArray(0);
+                    StringBuilder out = new StringBuilder();
+                    for (int i = 0; i < segs.length(); i++) out.append(segs.getJSONArray(i).optString(0, ""));
+                    final String js = "window.scTr&&window.scTr(" + JSONObject.quote(rid) + "," + JSONObject.quote(out.toString()) + ")";
                     runOnUiThread(() -> web.evaluateJavascript(js, null));
                 } catch (Exception ignored) { }
             });

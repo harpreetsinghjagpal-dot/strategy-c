@@ -133,6 +133,28 @@ try:
 except ImportError:
     print('deep-translator missing; titles stay English')
 
+# Google blocks most cloud servers; with a Claude key, translate whatever is still missing.
+key = os.environ.get('ANTHROPIC_API_KEY')
+left = [t for t in todo if t not in cache]
+if key and left:
+    try:
+        import anthropic
+        cl = anthropic.Anthropic(api_key=key)
+        for i in range(0, len(left), 60):
+            part = left[i:i + 60]
+            msg = cl.messages.create(model=os.environ.get('TR_MODEL', 'claude-haiku-5-5'), max_tokens=8000, messages=[{
+                'role': 'user', 'content': 'Translate each news headline into simple Punjabi (Gurmukhi script). Keep company '
+                'names and tickers in English letters. Reply with ONLY a JSON array of strings, same order and length.\n'
+                + json.dumps(part, ensure_ascii=False)}])
+            txt = ''.join(b.text for b in msg.content if getattr(b, 'type', '') == 'text')
+            arr = json.loads(txt[txt.find('['):txt.rfind(']') + 1])
+            if len(arr) == len(part):
+                for en, pa in zip(part, arr):
+                    cache[en] = str(pa).strip()
+        print('claude translated', len([t for t in left if t in cache]))
+    except Exception as e:
+        print('claude translation failed', str(e)[:120])
+
 for v in news.values():
     for it in v['items']:
         it['pa'] = cache.get(it['en'], '')

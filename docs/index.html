@@ -216,6 +216,13 @@ function pollLive(){const N=window.SCNative;if(!N||!N.quote||document.hidden)ret
   [...new Set([...document.querySelectorAll('[data-lv]')].map(e=>e.dataset.lv))].slice(0,80).forEach(tk=>{if(!LIVE[tk]||now-LIVE[tk].at>55000)try{N.quote(tk)}catch(e){}})}
 setInterval(pollLive,60000);document.addEventListener('visibilitychange',pollLive);
 let NEWS=null,newsP=null;
+const TRC={},TRQ={},TRASK={};try{Object.assign(TRC,JSON.parse(localStorage.getItem('scTr')||'{}'))}catch(e){}
+window.scTr=(id,txt)=>{const req=TRQ[id];if(!req)return;delete TRQ[id];const parts=String(txt).split('\n');
+  if(parts.length===req.length)req.forEach((en,i)=>{if(parts[i].trim())TRC[en]=parts[i].trim()});
+  try{const k=Object.keys(TRC);if(k.length>600)k.slice(0,k.length-600).forEach(x=>delete TRC[x]);localStorage.setItem('scTr',JSON.stringify(TRC))}catch(e){}fillNews()};
+function askTr(tk,items){const N=window.SCTranslate;if(L!=='pa'||!N||!N.translate||TRASK[tk])return;
+  const miss=items.filter(it=>!it.pa&&!TRC[it.en]).map(it=>it.en.replace(/\n/g,' '));if(!miss.length)return;
+  TRASK[tk]=1;const id='t'+Date.now()%1e9+'_'+Object.keys(TRQ).length;TRQ[id]=miss;try{N.translate(id,miss.join('\n'))}catch(e){}}
 const loadNews=()=>newsP||(newsP=fetch('news.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null).then(d=>{NEWS=d;return d}));
 const ago=iso=>{const h=(Date.now()-Date.parse(iso))/36e5;if(!(h>=0))return '';return h<1?T('agoNow'):h<24?T('agoH',Math.round(h)):T('agoD',Math.round(h/24))};
 const newsBox=tk=>'<div class="news" data-n="'+esc(tk)+'"><h3>'+esc(T('news'))+'</h3><p>'+esc(T('newsLoad'))+'</p></div>';
@@ -224,9 +231,9 @@ function fillNews(){const el=document.querySelector('.news[data-n]');if(!el)retu
     const s=NEWS&&NEWS.stocks&&NEWS.stocks[tk];const h='<h3>'+esc(T('news'))+'</h3>';
     if(!s){box.innerHTML=h+'<p>'+esc(T('newsNot'))+'</p>';return}
     if(!s.items||!s.items.length){box.innerHTML=h+'<p>'+esc(T('newsNone'))+'</p>';return}
-    box.innerHTML=h+'<ul>'+s.items.map(it=>{const main=L==='pa'&&it.pa?it.pa:it.en;
-      return '<li><a href="'+(/^https:\/\//.test(it.url)?esc(it.url):'#')+'" target="_blank" rel="noopener"><b>'+esc(main)+'</b>'+(L==='pa'&&it.pa?'<span class="en">'+esc(it.en)+'</span>':'')+
-      '<span class="nm2">'+esc(it.src||'')+(it.at?' · '+esc(ago(it.at)):'')+'</span></a></li>'}).join('')+'</ul>'+(L==='pa'&&T('newsMT')?'<p>'+esc(T('newsMT'))+'</p>':'')})}
+    box.innerHTML=h+'<ul>'+s.items.map(it=>{const pa=it.pa||TRC[it.en]||'';const main=L==='pa'&&pa?pa:it.en;
+      return '<li><a href="'+(/^https:\/\//.test(it.url)?esc(it.url):'#')+'" target="_blank" rel="noopener"><b>'+esc(main)+'</b>'+(L==='pa'&&pa?'<span class="en">'+esc(it.en)+'</span>':'')+
+      '<span class="nm2">'+esc(it.src||'')+(it.at?' · '+esc(ago(it.at)):'')+'</span></a></li>'}).join('')+'</ul>'+(L==='pa'&&T('newsMT')?'<p>'+esc(T('newsMT'))+'</p>':'');askTr(tk,s.items)})}
 const AI=tk=>NEWS&&NEWS.stocks&&NEWS.stocks[tk]&&NEWS.stocks[tk].ai;
 const aiChip=tk=>{const a=AI(tk);return a?'<span class="ai">'+esc(T('aiChip',a.pct))+'</span>':''};
 const aiBox=tk=>{const a=AI(tk);return a?'<div class="aibox"><b>'+esc(T('aiTitle',a.pct))+'</b><p>'+esc(L==='pa'&&a.pa?a.pa:a.en)+'</p><small>'+esc(T('aiNote'))+'</small></div>':''};
