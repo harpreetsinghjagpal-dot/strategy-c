@@ -3,7 +3,7 @@ name: Unpack app files
 on:
   push:
     paths:
-      - 'bundle.txt'
+      - 'bundle/go.txt'
   workflow_dispatch:
 
 permissions:
@@ -15,11 +15,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unpack bundle.txt into the repo
+      - name: Unpack bundle parts into the repo
         run: |
-          test -f bundle.txt || exit 0
-          base64 -d bundle.txt | tar xJ --strip-components=1
-          git rm -q bundle.txt
+          test -d bundle || exit 0
+          cat bundle/part_0 bundle/part_1 bundle/part_2 bundle/part_3 bundle/part_4 bundle/part_5 | tr -d ' \r\n' > /tmp/b64
+          sha256sum /tmp/b64
+          base64 -d /tmp/b64 | tar xJ --strip-components=1
+          git rm -rq bundle
           sudo apt-get install -y -q librsvg2-bin
           rsvg-convert -w 192 -h 192 docs/icon.svg -o docs/icon-192.png
           rsvg-convert -w 512 -h 512 docs/icon.svg -o docs/icon-512.png
