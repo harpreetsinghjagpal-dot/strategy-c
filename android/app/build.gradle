@@ -1,0 +1,56 @@
+plugins {
+    id 'com.android.application'
+}
+
+def repo = System.getenv("GITHUB_REPOSITORY") ?: "owner/strategy-c"
+def parts = repo.tokenize('/')
+def appUrl = "https://${parts[0].toLowerCase()}.github.io/${parts[1]}/"
+def runNo = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+android {
+    namespace 'com.harpreet.strategyc'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.harpreet.strategyc"
+        minSdk 26
+        targetSdk 34
+        versionCode runNo
+        versionName "1.${runNo}"
+        buildConfigField "String", "APP_URL", "\"${appUrl}\""
+    }
+
+    signingConfigs {
+        release {
+            storeFile file("release.keystore")
+            storePassword "strategyc"
+            keyAlias "sc"
+            keyPassword "strategyc"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    lint {
+        abortOnError false
+        checkReleaseBuilds false
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.13.1'
+    implementation 'androidx.work:work-runtime:2.9.1'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+}

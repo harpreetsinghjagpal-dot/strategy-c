@@ -1,0 +1,267 @@
+<!doctype html><html lang="pa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4fb3e8"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
+<title>ਸਟ੍ਰੈਟਜੀ C ਸਕੈਨਰ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Mukta+Mahee:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work, money tool on a phone
+   IDEA a trader's watchlist card: one band of headline figures, then tappable rows
+   PICTURE each row's 5-day drop drawn as a bar; alerts show how close they are to -5%
+   COLOUR sky band #4fb3e8, white ground, ink #10223a, orange #ff7a1a signals, red #e0263c alerts; night #0b1726
+   TYPE Mukta Mahee 800 display + Mukta Mahee text (Gurmukhi + Latin)
+   LAYOUT band with title + 3 figures + account input; sticky tab bar; list 1 column on phone, 2–3 on laptop */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1726);--ink:light-dark(#10223a,#e8f0f8);--mute:light-dark(#4f6378,#9fb2c6);--sky:light-dark(#4fb3e8,#123a5c);--skyink:light-dark(#0a2238,#e8f4fc);--line:light-dark(#dfe7ef,#22364d);--card:light-dark(#ffffff,#10203a);--soft:light-dark(#eef6fc,#132a45);--org:#ff7a1a;--orgsoft:light-dark(#ffe6d4,#4a2a14);--red:light-dark(#d81f36,#ff5a6e);--redsoft:light-dark(#fde3e6,#4a1a22);--grn:light-dark(#0f8a4a,#4fd18b);--warn:light-dark(#fff4d6,#3d3210)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Mukta Mahee","Noto Sans Gurmukhi",system-ui,sans-serif;overflow-x:clip}
+.pad{padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header{background:var(--sky);color:var(--skyink);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 28px);padding-bottom:24px}
+h1{font-weight:800;font-size:clamp(32px,7vw,48px);line-height:1.05;letter-spacing:-.02em;margin:0}
+.sub{margin:6px 0 18px;font-size:16px;opacity:.92}
+.stale{background:var(--warn);color:var(--ink);border-radius:12px;padding:8px 12px;margin:-6px 0 16px;font-size:15px;max-width:640px}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:640px}
+.fg{all:unset;cursor:pointer;background:color-mix(in srgb,var(--bg) 88%,transparent);color:var(--ink);border-radius:14px;padding:10px 12px}
+.fg:focus-visible{outline:3px solid var(--ink)}
+.fg b{display:block;font-size:clamp(28px,7vw,40px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.fg span{font-size:14px;color:var(--mute)}
+.fg.o b{color:var(--org)}.fg.r b{color:var(--red)}
+.acct{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:16px;font-size:15px}
+.acct label{font-weight:600}
+.money{display:flex;align-items:center;background:var(--bg);color:var(--ink);border-radius:12px;padding:0 10px;border:1px solid var(--line)}
+.money input{border:0;background:transparent;color:inherit;font-weight:600;font-size:16px;font-family:inherit;width:8.5em;padding:11px 4px;outline:none}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding-block:10px}
+body::before{content:"";position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:3}
+.bar .wrap{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:flex;background:var(--soft);border-radius:12px;padding:3px}
+.seg button,.sort{font-weight:600;font-size:15px;line-height:1;font-family:inherit;border:0;background:transparent;color:var(--ink);padding:10px 13px;border-radius:10px;cursor:pointer;min-height:40px}
+.seg button[aria-pressed=true]{background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.seg #fAlert[aria-pressed=true]{color:var(--red)}
+.sort{background:var(--soft);margin-left:auto}
+.find{flex:1 1 140px;font-size:16px;font-family:inherit;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);min-height:40px}
+main{padding-block:16px 8px}
+.scale{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;font-size:14px;color:var(--mute);margin:0 0 10px}
+.list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:10px;list-style:none;margin:0;padding:0}
+.row{background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.row.al{border-color:color-mix(in srgb,var(--red) 35%,var(--line))}
+.row>button{all:unset;display:block;width:100%;box-sizing:border-box;padding:12px 14px;cursor:pointer}
+.row>button:focus-visible{outline:3px solid var(--sky);outline-offset:-3px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:baseline}
+.tk{font-weight:800;font-size:22px;letter-spacing:-.01em}
+.tag{font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--orgsoft);color:var(--ink);margin-left:6px;vertical-align:3px;white-space:nowrap}
+.tag.old{background:var(--soft)}.tag.hot{background:var(--red);color:#fff}.tag.watch{background:var(--redsoft)}
+.dd{font-weight:800;font-size:22px;color:var(--org);white-space:nowrap;font-variant-numeric:tabular-nums}
+.al .dd{color:var(--red);font-size:18px}
+.al .top>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px}
+.al .tag{margin-left:0;vertical-align:0}
+.co{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.px{font-size:14px;white-space:nowrap;color:var(--mute);font-variant-numeric:tabular-nums}
+.px b{color:var(--grn)}.al .px b{color:var(--red)}
+.track{position:relative;height:8px;border-radius:99px;background:var(--soft);margin-top:9px;overflow:hidden}
+.track i{display:block;height:100%;background:var(--org);border-radius:99px}
+.al .track i{background:var(--red)}
+.det{border-top:1px solid var(--line);padding:12px 14px 14px;background:var(--soft)}
+.kv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.kv div{background:var(--card);border-radius:12px;padding:8px 10px}
+.kv span{display:block;font-size:13px;color:var(--mute)}
+.kv b{font-size:19px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
+.det p{margin:10px 0 0;font-size:14px;color:var(--mute)}
+.empty{padding:28px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:16px}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:24px;padding-block:28px 40px;border-top:1px solid var(--line);margin-top:24px}
+h2{font-size:24px;font-weight:800;margin:0 0 10px;line-height:1.15}
+ol,ul{margin:0;padding-left:1.2em}li{margin-bottom:6px}
+.units{display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:3px;margin:8px 0 10px}
+.units i{aspect-ratio:1;border-radius:3px;background:var(--grn)}
+.units i.l{background:var(--org)}
+.legend{font-size:14px;color:var(--mute)}
+.legend b{color:var(--ink)}
+.note{font-size:14px;color:var(--mute);padding-block:0 32px}
+@media(max-width:600px){.sort{margin-left:0}.seg button{padding:10px 10px}}
+.news h3{font-size:17px;font-weight:800;margin:14px 0 6px}
+.news ul{list-style:none;padding:0;margin:0}
+.news li{margin:0 0 8px}
+.news a{display:block;background:var(--card);border-radius:12px;padding:9px 11px;color:var(--ink);text-decoration:none}
+.news a:active{opacity:.7}
+.news b{display:block;font-weight:600;font-size:15px;line-height:1.45}
+.news .en{display:block;font-size:13px;color:var(--mute);margin-top:2px;line-height:1.35}
+.news .meta{display:block;font-size:12px;color:var(--mute);margin-top:4px}
+.det .news p.gist{color:var(--ink);font-size:15px;background:var(--card);border-radius:12px;padding:9px 11px;margin:0 0 8px}
+.det .news p.tiny{font-size:12px;margin-top:4px}
+</style>
+</head><body>
+
+<header class="pad"><div class="wrap">
+  <h1>ਸਟ੍ਰੈਟਜੀ C ਸਕੈਨਰ</h1>
+  <p class="sub" id="sub">ਡਾਟਾ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…</p>
+  <p class="stale" id="stale" hidden></p>
+  <div class="figs">
+    <button class="fg o" id="gFresh"><b id="nFresh">–</b><span>ਨਵੇਂ ਸਿਗਨਲ</span></button>
+    <button class="fg r" id="gAlert"><b id="nAlert">–</b><span>ਹਾਈ ਅਲਰਟ</span></button>
+    <button class="fg" id="gOld"><b id="nOld">–</b><span>ਜਾਰੀ ਸਿਗਨਲ</span></button>
+  </div>
+  <div class="acct">
+    <label for="acct">ਖਾਤੇ ਦੀ ਰਕਮ</label>
+    <span class="money">$<input id="acct" inputmode="decimal" value="10000"></span>
+    <small id="per">ਹਰ ਟ੍ਰੇਡ 5%</small>
+  </div>
+</div></header>
+
+<div class="bar pad"><div class="wrap">
+  <div class="seg" role="group" aria-label="ਸੂਚੀ ਚੁਣੋ">
+    <button id="fFresh" aria-pressed="true">ਨਵੇਂ</button>
+    <button id="fAlert" aria-pressed="false">ਅਲਰਟ</button>
+    <button id="fOld" aria-pressed="false">ਜਾਰੀ</button>
+  </div>
+  <input class="find" id="find" type="search" placeholder="ਟਿਕਰ ਜਾਂ ਕੰਪਨੀ ਲੱਭੋ" aria-label="ਲੱਭੋ">
+  <button class="sort" id="sort">ਕ੍ਰਮ: ਮੁੱਖ</button>
+</div></div>
+
+<main class="pad"><div class="wrap">
+  <div class="scale" id="scale"></div>
+  <ul class="list" id="list"><li class="empty">ਡਾਟਾ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…</li></ul>
+
+  <section class="rules">
+    <div>
+      <h2>ਸਿਗਨਲ ਕਦੋਂ ਬਣਦਾ ਹੈ</h2>
+      <ol>
+        <li>ਬੰਦ ਭਾਅ 200-ਦਿਨ ਦੀ ਔਸਤ ਤੋਂ ਉੱਪਰ ਹੋਵੇ।</li>
+        <li>200-ਦਿਨ ਦੀ ਔਸਤ 20 ਟ੍ਰੇਡਿੰਗ ਦਿਨ ਪਹਿਲਾਂ ਨਾਲੋਂ ਉੱਚੀ ਹੋਵੇ।</li>
+        <li>ਪਿਛਲੇ 5 ਟ੍ਰੇਡਿੰਗ ਦਿਨਾਂ ਵਿੱਚ ਸਟਾਕ 5% ਜਾਂ ਵੱਧ ਡਿੱਗਿਆ ਹੋਵੇ।</li>
+      </ol>
+      <p class="legend">"ਨਵਾਂ" ਮਤਲਬ ਅੱਜ ਪਹਿਲੀ ਵਾਰ ਤਿੰਨੇ ਸ਼ਰਤਾਂ ਪੂਰੀਆਂ ਹੋਈਆਂ। "ਜਾਰੀ" ਮਤਲਬ ਪਿਛਲੇ ਦਿਨ ਵੀ ਸਿਗਨਲ ਸੀ।</p>
+    </div>
+    <div>
+      <h2>ਹਾਈ ਅਲਰਟ ਕੀ ਹੈ</h2>
+      <p class="legend" style="margin:0">ਸ਼ਰਤ 1 ਤੇ 2 ਪੂਰੀਆਂ ਹਨ, ਪਰ ਗਿਰਾਵਟ ਅਜੇ 5% ਤੋਂ ਘੱਟ ਹੈ। ਹਰ ਸਟਾਕ ਲਈ ਉਹ ਭਾਅ ਗਿਣਿਆ ਗਿਆ ਹੈ ਜਿਸ 'ਤੇ ਜਾਂ ਹੇਠਾਂ ਬੰਦ ਹੋਣ ਨਾਲ ਅਗਲੇ 1 ਜਾਂ 2 ਟ੍ਰੇਡਿੰਗ ਦਿਨਾਂ ਵਿੱਚ ਸਿਗਨਲ ਬਣੇਗਾ। <b>ਲਾਲ "ਹਾਈ ਅਲਰਟ"</b> = 1% ਤੋਂ ਘੱਟ ਹੋਰ ਗਿਰਾਵਟ ਚਾਹੀਦੀ (ਕਈ ਵਾਰ ਭਾਅ ਨਾ ਹਿੱਲੇ ਤਾਂ ਵੀ)। <b>"ਨਜ਼ਰ ਰੱਖੋ"</b> = 1–2% ਹੋਰ। ਇਹ ਪੱਕਾ ਨਹੀਂ ਕਿ ਸਿਗਨਲ ਬਣੇਗਾ।</p>
+    </div>
+    <div>
+      <h2>ਯੋਜਨਾ</h2>
+      <ul>
+        <li>ਸਿਗਨਲ ਤੋਂ ਅਗਲੇ ਦਿਨ ਖੁੱਲ੍ਹਣ ਵਾਲੇ ਭਾਅ 'ਤੇ ਖਰੀਦੋ।</li>
+        <li>ਟੀਚਾ +5%। ਕੋਈ ਸਟਾਪ-ਲੌਸ ਨਹੀਂ।</li>
+        <li>60 ਟ੍ਰੇਡਿੰਗ ਦਿਨਾਂ ਵਿੱਚ ਟੀਚਾ ਨਾ ਮਿਲੇ ਤਾਂ ਵੇਚ ਦਿਓ।</li>
+        <li>ਹਰ ਟ੍ਰੇਡ ਲਗਭਗ ਖਾਤੇ ਦਾ 5%।</li>
+      </ul>
+    </div>
+    <div>
+      <h2>ਬੈਕਟੈਸਟ 2008–2026</h2>
+      <div class="units" id="units" aria-hidden="true"></div>
+      <p class="legend"><b>ਲਗਭਗ 81%</b> ਟ੍ਰੇਡਾਂ ਨੇ +5% ਟੀਚਾ ਛੂਹਿਆ। ਘਾਟੇ ਵਾਲੇ ਟ੍ਰੇਡਾਂ ਦਾ ਔਸਤ ਘਾਟਾ <b>ਲਗਭਗ −13%</b> ਸੀ। ਇੱਕ ਘਾਟਾ ਲਗਭਗ ਢਾਈ ਜਿੱਤਾਂ ਖਾ ਜਾਂਦਾ ਹੈ।</p>
+    </div>
+  </section>
+  <p class="note">ਹਰ ਟ੍ਰੇਡਿੰਗ ਦਿਨ ਸ਼ਾਮ ਨੂੰ ਆਪਣੇ ਆਪ ਅੱਪਡੇਟ ਹੁੰਦਾ ਹੈ। ਇਹ ਪੁਰਾਣੇ ਡਾਟਾ (ਬੈਕਟੈਸਟ) 'ਤੇ ਅਧਾਰਿਤ ਸਕ੍ਰੀਨ ਹੈ, ਵਿੱਤੀ ਸਲਾਹ ਨਹੀਂ। ਖਰੀਦਣ ਦਾ ਫੈਸਲਾ ਤੁਹਾਡਾ ਆਪਣਾ ਹੈ। ਭਾਅ ਪਿਛਲੇ ਬੰਦ ਭਾਅ ਹਨ; ਅਸਲ ਖਰੀਦ ਭਾਅ ਵੱਖਰਾ ਹੋਵੇਗਾ।</p>
+</div></main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=n=>'$'+Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const usd0=n=>'$'+Math.round(n).toLocaleString('en-US');
+const M=['ਜਨਵਰੀ','ਫ਼ਰਵਰੀ','ਮਾਰਚ','ਅਪ੍ਰੈਲ','ਮਈ','ਜੂਨ','ਜੁਲਾਈ','ਅਗਸਤ','ਸਤੰਬਰ','ਅਕਤੂਬਰ','ਨਵੰਬਰ','ਦਸੰਬਰ'];
+const W=['ਐਤਵਾਰ','ਸੋਮਵਾਰ','ਮੰਗਲਵਾਰ','ਬੁੱਧਵਾਰ','ਵੀਰਵਾਰ','ਸ਼ੁੱਕਰਵਾਰ','ਸ਼ਨਿੱਚਰਵਾਰ'];
+const fmt=(t,wd)=>(wd?W[t.getDay()]+', ':'')+t.getDate()+' '+M[t.getMonth()]+' '+t.getFullYear();
+const addBiz=(t,n)=>{const r=new Date(t);while(n>0){r.setDate(r.getDate()+1);const w=r.getDay();if(w&&w<6)n--;}return r};
+let D=null,rows=[],fresh=[],alerts=[],buy,exit;
+let mode='fresh',byMain=true,open=null,acct=10000;
+try{const v=parseFloat(localStorage.getItem('scAcct'));if(v>0){acct=v;$('acct').value=String(v)}}catch(e){}
+try{const m=localStorage.getItem('scMode');if(['fresh','alert','old'].includes(m))mode=m}catch(e){}
+const perTrade=()=>acct*0.05;
+const showPer=()=>{$('per').textContent='ਹਰ ਟ੍ਰੇਡ 5% = '+usd0(perTrade())+(fresh.length?' · ਨਵੇਂ ਸਾਰੇ ਲਓ ਤਾਂ '+usd0(perTrade()*fresh.length):'')};
+const pct=v=>Math.max(4,Math.min(100,(-v-5)/10*100+6));
+const near=v=>Math.max(4,Math.min(100,-v/5*100));
+const SCALE={fresh:['ਪੱਟੀ = 5 ਦਿਨਾਂ ਦੀ ਗਿਰਾਵਟ (−5% ਤੋਂ −15%)','ਛੂਹੋ: ਪੂਰਾ ਵੇਰਵਾ'],old:['ਪੱਟੀ = 5 ਦਿਨਾਂ ਦੀ ਗਿਰਾਵਟ (−5% ਤੋਂ −15%)','ਛੂਹੋ: ਪੂਰਾ ਵੇਰਵਾ'],alert:['ਪੱਟੀ = −5% ਵੱਲ ਕਿੰਨਾ ਨੇੜੇ','ਭਾਅ = ਇਸ ਜਾਂ ਹੇਠਾਂ ਬੰਦ ਹੋਵੇ ਤਾਂ ਸਿਗਨਲ']};
+let NEWS=null,newsP=null;
+const loadNews=()=>newsP||(newsP=fetch('news.json',{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null).then(d=>{NEWS=d;return d}));
+const ago=iso=>{const h=(Date.now()-Date.parse(iso))/36e5;if(!(h>=0))return '';return h<1?'ਹੁਣੇ':h<24?Math.round(h)+' ਘੰਟੇ ਪਹਿਲਾਂ':Math.round(h/24)+' ਦਿਨ ਪਹਿਲਾਂ'};
+const newsBox=tk=>'<div class="news" data-n="'+esc(tk)+'"><h3>ਖ਼ਬਰਾਂ</h3><p>ਖ਼ਬਰਾਂ ਲੋਡ ਹੋ ਰਹੀਆਂ ਹਨ…</p></div>';
+function fillNews(){
+  const el=document.querySelector('.news[data-n]');if(!el)return;const tk=el.dataset.n;
+  loadNews().then(()=>{
+    const box=[...document.querySelectorAll('.news[data-n]')].find(b=>b.dataset.n===tk);if(!box)return;
+    const s=NEWS&&NEWS.stocks&&NEWS.stocks[tk];
+    if(!NEWS){box.innerHTML='<h3>ਖ਼ਬਰਾਂ</h3><p>ਖ਼ਬਰਾਂ ਅਜੇ ਤਿਆਰ ਨਹੀਂ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਦੇਖੋ।</p>';return}
+    if(!s||!s.items||!s.items.length){box.innerHTML='<h3>ਖ਼ਬਰਾਂ</h3><p>ਪਿਛਲੇ ਹਫ਼ਤੇ ਇਸ ਸਟਾਕ ਦੀ ਕੋਈ ਖ਼ਬਰ ਨਹੀਂ ਮਿਲੀ।</p>';return}
+    box.innerHTML='<h3>ਖ਼ਬਰਾਂ</h3>'+(s.gist?'<p class="gist">'+esc(s.gist)+'</p>':'')+'<ul>'+s.items.map(it=>
+      '<li><a href="'+(/^https:\/\//.test(it.url)?esc(it.url):'#')+'" target="_blank" rel="noopener"><b>'+esc(it.pa||it.en)+'</b>'+
+      (it.pa?'<span class="en">'+esc(it.en)+'</span>':'')+'<span class="meta">'+esc(it.src||'')+(it.at?' · '+esc(ago(it.at)):'')+'</span></a></li>').join('')+
+      '</ul><p class="tiny">ਸਿਰਲੇਖਾਂ ਦਾ ਅਨੁਵਾਦ ਮਸ਼ੀਨ ਨਾਲ ਹੋਇਆ ਹੈ। ਛੂਹਣ ਤੇ ਪੂਰੀ ਖ਼ਬਰ ਅੰਗਰੇਜ਼ੀ ਵਿੱਚ ਖੁੱਲ੍ਹੇਗੀ।</p>';
+  });
+}
+function sigRow(r){
+  const sh=Math.floor(perTrade()/r.p),cost=sh*r.p,gain=sh*(r.g-r.p),isOpen=open===r.t;
+  return '<li class="row"><button aria-expanded="'+isOpen+'" data-t="'+esc(r.t)+'">'+
+    '<div class="top"><div><span class="tk">'+esc(r.t)+'</span><span class="tag'+(r.f?'':' old')+'">'+(r.f?'ਨਵਾਂ':'ਜਾਰੀ')+'</span></div>'+
+    '<div class="dd">'+esc(Number(r.d).toFixed(1))+'%</div>'+
+    '<div class="co">'+esc(r.c)+'</div><div class="px">'+esc(usd(r.p))+' → <b>'+esc(usd(r.g))+'</b></div></div>'+
+    '<div class="track"><i style="width:'+pct(r.d)+'%"></i></div></button>'+
+    (isOpen?'<div class="det"><div class="kv">'+
+      '<div><span>ਪਿਛਲਾ ਬੰਦ ਭਾਅ</span><b>'+esc(usd(r.p))+'</b></div>'+
+      '<div><span>+5% ਟੀਚਾ</span><b style="color:var(--grn)">'+esc(usd(r.g))+'</b></div>'+
+      '<div><span>ਸ਼ੇਅਰ (5% ਨਾਲ)</span><b>'+(sh>0?sh:'—')+'</b></div>'+
+      '<div><span>ਲਾਗਤ ਲਗਭਗ</span><b>'+(sh>0?esc(usd0(cost)):'—')+'</b></div>'+
+      '<div><span>ਟੀਚੇ \'ਤੇ ਨਫ਼ਾ</span><b style="color:var(--grn)">'+(sh>0?'+'+esc(usd0(gain)):'—')+'</b></div>'+
+      '<div><span>ਆਖਰੀ ਦਿਨ ਲਗਭਗ</span><b>'+esc(exit.getDate()+' '+M[exit.getMonth()])+'</b></div>'+
+      '</div><p>'+(sh>0?'ਖਰੀਦ: '+esc(fmt(buy,true))+' ਨੂੰ ਖੁੱਲ੍ਹਣ ਵਾਲੇ ਭਾਅ \'ਤੇ। ':'ਇੱਕ ਸ਼ੇਅਰ ਵੀ 5% ਤੋਂ ਮਹਿੰਗਾ ਹੈ। ')+'ਟੀਚਾ ਅਸਲ ਖਰੀਦ ਭਾਅ ਤੋਂ +5% ਗਿਣੋ। 60 ਟ੍ਰੇਡਿੰਗ ਦਿਨ ਛੁੱਟੀਆਂ ਤੋਂ ਬਿਨਾਂ ਗਿਣੇ ਹਨ।</p>'+newsBox(r.t)+'</div>':'')+'</li>';
+}
+function alertRow(a){
+  const hot=a.need>-1,isOpen=open===a.t,when=a.days===1?'ਅਗਲੇ ਦਿਨ':'2 ਦਿਨਾਂ \'ਚ';
+  const sh=Math.floor(perTrade()/a.trig);
+  const needTxt=a.need>=0?'ਬਿਨਾਂ ਹੋਰ ਗਿਰਾਵਟ':esc(a.need.toFixed(1))+'% ਹੋਰ';
+  return '<li class="row al"><button aria-expanded="'+isOpen+'" data-t="'+esc(a.t)+'">'+
+    '<div class="top"><div><span class="tk">'+esc(a.t)+'</span><span class="tag '+(hot?'hot':'watch')+'">'+(hot?'ਹਾਈ ਅਲਰਟ':'ਨਜ਼ਰ ਰੱਖੋ')+' · '+when+'</span></div>'+
+    '<div class="dd">'+needTxt+'</div>'+
+    '<div class="co">'+esc(a.c)+'</div><div class="px">ਹੁਣ '+esc(usd(a.p))+' · ≤ <b>'+esc(usd(a.trig))+'</b></div></div>'+
+    '<div class="track"><i style="width:'+near(a.d)+'%"></i></div></button>'+
+    (isOpen?'<div class="det"><div class="kv">'+
+      '<div><span>ਪਿਛਲਾ ਬੰਦ ਭਾਅ</span><b>'+esc(usd(a.p))+'</b></div>'+
+      '<div><span>ਸਿਗਨਲ ਭਾਅ (ਜਾਂ ਹੇਠਾਂ)</span><b style="color:var(--red)">'+esc(usd(a.trig))+'</b></div>'+
+      '<div><span>ਹੁਣ ਤੱਕ 5-ਦਿਨ ਗਿਰਾਵਟ</span><b>'+esc(Number(a.d).toFixed(1))+'%</b></div>'+
+      '<div><span>200-ਦਿਨ ਔਸਤ ਤੋਂ ਉੱਪਰ</span><b>+'+esc(Number(a.room).toFixed(1))+'%</b></div>'+
+      '<div><span>ਸਿਗਨਲ ਭਾਅ \'ਤੇ ਟੀਚਾ</span><b style="color:var(--grn)">'+esc(usd(a.trig*1.05))+'</b></div>'+
+      '<div><span>ਸ਼ੇਅਰ (5% ਨਾਲ)</span><b>'+(sh>0?sh:'—')+'</b></div>'+
+      '</div><p>'+(a.days===1?'ਜੇ ਅਗਲੇ ਟ੍ਰੇਡਿੰਗ ਦਿਨ':'ਜੇ ਅਗਲੇ 2 ਟ੍ਰੇਡਿੰਗ ਦਿਨਾਂ ਵਿੱਚ')+' ਬੰਦ ਭਾਅ '+esc(usd(a.trig))+' ਜਾਂ ਘੱਟ ਹੋਇਆ ਤਾਂ ਨਵਾਂ ਸਿਗਨਲ ਬਣੇਗਾ। ਅਲਰਟ \'ਤੇ ਨਾ ਖਰੀਦੋ; ਸਿਗਨਲ ਬਣਨ ਦੀ ਉਡੀਕ ਕਰੋ।</p>'+newsBox(a.t)+'</div>':'')+'</li>';
+}
+function render(){
+  if(!D)return;
+  const q=$('find').value.trim().toLowerCase();
+  const m=r=>!q||r.t.toLowerCase().includes(q)||r.c.toLowerCase().includes(q);
+  $('scale').innerHTML=SCALE[mode].map(s=>'<span>'+s+'</span>').join('');
+  let html;
+  if(mode==='alert'){
+    const l=alerts.filter(m);
+    l.sort(byMain?(a,b)=>b.need-a.need||a.days-b.days:(a,b)=>a.t.localeCompare(b.t));
+    html=l.length?l.map(alertRow).join(''):'<li class="empty">'+(q?'ਕੋਈ ਸਟਾਕ ਨਹੀਂ ਮਿਲਿਆ।':'ਅੱਜ ਕੋਈ ਸਟਾਕ ਸਿਗਨਲ ਦੇ ਨੇੜੇ ਨਹੀਂ।')+'</li>';
+  }else{
+    const l=rows.filter(r=>(mode==='fresh')===!!r.f&&m(r));
+    l.sort(byMain?(a,b)=>a.d-b.d:(a,b)=>a.t.localeCompare(b.t));
+    html=l.length?l.map(sigRow).join(''):'<li class="empty">'+(q?'ਕੋਈ ਸਟਾਕ ਨਹੀਂ ਮਿਲਿਆ।':mode==='fresh'?'ਅੱਜ ਕੋਈ ਨਵਾਂ ਸਿਗਨਲ ਨਹੀਂ।':'ਕੋਈ ਜਾਰੀ ਸਿਗਨਲ ਨਹੀਂ।')+'</li>';
+  }
+  $('list').innerHTML=html;
+  fillNews();
+}
+$('list').addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(!b)return;open=open===b.dataset.t?null:b.dataset.t;render()});
+const setMode=m=>{mode=m;open=null;try{localStorage.setItem('scMode',m)}catch(e){}[['fFresh','fresh'],['fAlert','alert'],['fOld','old']].forEach(([id,v])=>$(id).setAttribute('aria-pressed',String(v===m)));render()};
+$('fFresh').onclick=$('gFresh').onclick=()=>setMode('fresh');
+$('fAlert').onclick=$('gAlert').onclick=()=>setMode('alert');
+$('fOld').onclick=$('gOld').onclick=()=>setMode('old');
+$('sort').onclick=()=>{byMain=!byMain;$('sort').textContent='ਕ੍ਰਮ: '+(byMain?'ਮੁੱਖ':'A–Z');render()};
+$('find').addEventListener('input',render);
+$('acct').addEventListener('input',()=>{const v=parseFloat($('acct').value.replace(/[^0-9.]/g,''));acct=v>0?v:0;try{localStorage.setItem('scAcct',String(acct))}catch(e){}showPer();render()});
+$('units').innerHTML=Array.from({length:100},(_,i)=>'<i'+(i>=81?' class="l"':'')+'></i>').join('');
+function boot(d){
+  D=d;rows=d.rows||[];alerts=d.alerts||[];fresh=rows.filter(r=>r.f);
+  const [y,mo,da]=d.date.split('-').map(Number),base=new Date(y,mo-1,da);
+  buy=addBiz(base,1);exit=addBiz(buy,60);
+  $('sub').textContent='S&P 500 · '+d.checked+' ਸਟਾਕ · '+fmt(base,true)+' ਦਾ ਬੰਦ ਭਾਅ';
+  const now=new Date();let lastBiz=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  if(now.getHours()<19)lastBiz.setDate(lastBiz.getDate()-1);
+  while(lastBiz.getDay()===0||lastBiz.getDay()===6)lastBiz.setDate(lastBiz.getDate()-1);
+  if(base<lastBiz){const s=$('stale');s.hidden=false;s.textContent='ਧਿਆਨ: ਡਾਟਾ ਅਜੇ ਅੱਪਡੇਟ ਨਹੀਂ ਹੋਇਆ। ਇਹ '+fmt(base,false)+' ਦੇ ਨਤੀਜੇ ਹਨ (ਛੁੱਟੀ ਵਾਲੇ ਦਿਨ ਇਹ ਆਮ ਹੈ)।'}
+  $('nFresh').textContent=fresh.length;$('nAlert').textContent=alerts.length;$('nOld').textContent=rows.length-fresh.length;
+  showPer();setMode(mode);
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+fetch('scan.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(boot).catch(()=>{$('sub').textContent='ਡਾਟਾ ਲੋਡ ਨਹੀਂ ਹੋਇਆ';$('list').innerHTML='<li class="empty">ਡਾਟਾ ਨਹੀਂ ਮਿਲਿਆ। ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਪੰਨਾ ਮੁੜ ਖੋਲ੍ਹੋ।</li>'});
+}
+</script>
+</body></html>
