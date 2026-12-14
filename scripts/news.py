@@ -65,47 +65,66 @@ def headlines(ticker, company):
 
 
 news = {}
-for i, (tk, co) in enumerate(stocks.items()):
-    try:
-        news[tk] = {'items': headlines(tk, co)}
-    except Exception as e:
-        print('news failed', tk, e)
-        news[tk] = {'items': []}
-    time.sleep(0.4)
+old_stocks = old.get('stocks', {})
+limited = 0
+for tk, co in stocks.items():  # fresh signals first, then alerts
+    got = None
+    for wait in (0, 20, 60):
+        if wait:
+            time.sleep(wait)
+        try:
+            got = headlines(tk, co)
+            break
+        except Exception as e:
+            if '429' not in str(e):
+                print('news failed', tk, e)
+                break
+    if got is None:
+        limited += 1
+        got = old_stocks.get(tk, {}).get('items', [])  # keep yesterday's news rather than nothing
+    news[tk] = {'items': got}
+    time.sleep(2.0)
+print('news rate-limited for', limited, 'stocks')
 
-# ---- translate titles to Punjabi (batched, cached) ----
-todo = sorted({it['en'] for v in news.values() for it in v['items'] if it['en'] not in cache})
+# ---- translate titles to Punjabi (batched, cached, slow and polite) ----
+todo = [t for t in dict.fromkeys(it['en'] for v in news.values() for it in v['items']) if t not in cache]
 print('to translate', len(todo))
 try:
     from deep_translator import GoogleTranslator
     tr = GoogleTranslator(source='en', target='pa')
-    chunk = []
+    failures = 0
 
     def flush(chunk):
-        if not chunk:
-            return
-        try:
-            res = tr.translate('\n'.join(chunk))
-            parts = [p.strip() for p in (res or '').split('\n')]
-            if len(parts) != len(chunk):
-                raise ValueError('split mismatch')
-            for en, pa in zip(chunk, parts):
-                cache[en] = pa
-        except Exception:
-            for en in chunk:
-                try:
-                    cache[en] = tr.translate(en)
-                except Exception as e:
-                    print('translate failed', e)
-                time.sleep(0.2)
+        global failures
+        for wait in (0, 30, 90):
+            if wait:
+                time.sleep(wait)
+            try:
+                res = tr.translate('\n'.join(chunk))
+                parts = [p.strip() for p in (res or '').split('\n')]
+                if len(parts) == len(chunk):
+                    for en, pa in zip(chunk, parts):
+                        cache[en] = pa
+                    return
+                print('split mismatch; trying smaller pieces')
+                break
+            except Exception as e:
+                print('translate retry:', str(e)[:80])
+        failures += 1
 
-    size = 0
+    chunk, size = [], 0
     for t in todo:
-        if size + len(t) > 3500:
-            flush(chunk); chunk, size = [], 0
-            time.sleep(0.5)
-        chunk.append(t); size += len(t) + 1
-    flush(chunk)
+        if failures >= 3:
+            print('translation stopped for today; remaining titles stay English and are retried tomorrow')
+            break
+        if chunk and size + len(t) > 1500:
+            flush(chunk)
+            chunk, size = [], 0
+            time.sleep(4)
+        chunk.append(t)
+        size += len(t) + 1
+    if chunk and failures < 3:
+        flush(chunk)
 except ImportError:
     print('deep-translator missing; titles stay English')
 
