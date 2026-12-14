@@ -1,0 +1,30 @@
+name: Unpack app files
+
+on:
+  push:
+    paths:
+      - 'bundle.txt'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  unpack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unpack bundle.txt into the repo
+        run: |
+          test -f bundle.txt || exit 0
+          base64 -d bundle.txt | tar xJ --strip-components=1
+          git rm -q bundle.txt
+          sudo apt-get install -y -q librsvg2-bin
+          rsvg-convert -w 192 -h 192 docs/icon.svg -o docs/icon-192.png
+          rsvg-convert -w 512 -h 512 docs/icon.svg -o docs/icon-512.png
+          git config user.name "strategy-c-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Add Strategy C app files"
+          git push
